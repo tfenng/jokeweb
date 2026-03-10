@@ -1,0 +1,8 @@
+api:
+  url: "https://openrouter.ai/api/v1/chat/completions"
+  api_key: "your-key"
+  model: "openrouter/free"
+  prompt: "写一句关于程序员的笑话"
+  timeout_seconds: 60
+  max_retries: 2
+  extra_headers: {}

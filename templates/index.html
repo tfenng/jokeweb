@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ .title }}</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f1e8;
+        --card: rgba(255, 252, 246, 0.88);
+        --text: #171411;
+        --muted: #6d655e;
+        --line: rgba(23, 20, 17, 0.12);
+        --accent: #c96c3a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Iowan Old Style", "Palatino Linotype", "Noto Serif SC", serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top left, rgba(201, 108, 58, 0.18), transparent 34%),
+          linear-gradient(180deg, #fbf8f2 0%, var(--bg) 100%);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      .panel {
+        width: min(720px, 100%);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 28px;
+        padding: 32px;
+        box-shadow: 0 24px 80px rgba(47, 34, 18, 0.08);
+        backdrop-filter: blur(10px);
+      }
+
+      .eyebrow {
+        margin: 0 0 12px;
+        font-size: 12px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 4vw, 3.6rem);
+        line-height: 0.95;
+        font-weight: 600;
+      }
+
+      .joke {
+        margin: 28px 0;
+        font-size: clamp(1.2rem, 2.2vw, 1.8rem);
+        line-height: 1.75;
+        min-height: 5.4em;
+        white-space: pre-wrap;
+      }
+
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .pill {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 8px 12px;
+        background: rgba(255, 255, 255, 0.56);
+      }
+
+      .actions {
+        margin-top: 28px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 18px;
+        background: var(--text);
+        color: #fffaf4;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: 0.72;
+      }
+
+      .status {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      details {
+        margin-top: 22px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+      }
+
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+      }
+
+      pre {
+        margin: 12px 0 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font: 14px/1.7 "SFMono-Regular", "JetBrains Mono", "Cascadia Code", monospace;
+        color: #4f4a44;
+      }
+
+      @media (max-width: 640px) {
+        .panel {
+          padding: 24px;
+          border-radius: 22px;
+        }
+
+        .actions {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="panel">
+      <p class="eyebrow">Minimal Joke Feed</p>
+      <h1>今天来一句程序员笑话</h1>
+      <div class="joke" id="joke">正在请求模型...</div>
+      <div class="meta" id="meta"></div>
+      <div class="actions">
+        <button id="reload" type="button">再来一条</button>
+        <span class="status" id="status"></span>
+      </div>
+      <details id="thinking-wrap" hidden>
+        <summary>Thinking</summary>
+        <pre id="thinking"></pre>
+      </details>
+    </main>
+
+    <script>
+      const jokeEl = document.getElementById("joke");
+      const metaEl = document.getElementById("meta");
+      const statusEl = document.getElementById("status");
+      const reloadBtn = document.getElementById("reload");
+      const thinkingWrap = document.getElementById("thinking-wrap");
+      const thinkingEl = document.getElementById("thinking");
+
+      function setLoading(isLoading) {
+        reloadBtn.disabled = isLoading;
+        if (isLoading) {
+          statusEl.textContent = "请求中...";
+        } else if (statusEl.textContent === "请求中...") {
+          statusEl.textContent = "";
+        }
+      }
+
+      function renderMeta(data) {
+        const items = [
+          ["模型", data.model],
+          ["耗时", typeof data.elapsed_ms === "number" ? `${data.elapsed_ms} ms` : ""],
+          ["Prompt", data.prompt_tokens ? String(data.prompt_tokens) : ""],
+          ["Completion", data.completion_tokens ? String(data.completion_tokens) : ""],
+          ["Total", data.total_tokens ? String(data.total_tokens) : ""],
+        ].filter(([, value]) => value);
+
+        metaEl.innerHTML = items
+          .map(([label, value]) => `<span class="pill">${label}: ${value}</span>`)
+          .join("");
+      }
+
+      async function loadJoke() {
+        statusEl.textContent = "";
+        setLoading(true);
+        try {
+          const response = await fetch("/api/joke", { headers: { Accept: "application/json" } });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || "请求失败");
+          }
+
+          jokeEl.textContent = data.joke || "没有拿到笑话。";
+          renderMeta(data);
+
+          if (data.thinking) {
+            thinkingWrap.hidden = false;
+            thinkingEl.textContent = data.thinking;
+          } else {
+            thinkingWrap.hidden = true;
+            thinkingEl.textContent = "";
+            thinkingWrap.open = false;
+          }
+        } catch (error) {
+          jokeEl.textContent = "请求失败，请检查 config.yaml 或网络配置。";
+          metaEl.innerHTML = "";
+          thinkingWrap.hidden = true;
+          thinkingEl.textContent = "";
+          statusEl.textContent = error.message || String(error);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      reloadBtn.addEventListener("click", loadJoke);
+      loadJoke();
+    </script>
+  </body>
+</html>
